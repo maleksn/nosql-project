@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>دروب فلسطين</title
+  ><link rel="icon" href="data:," /><link
+    rel="stylesheet"
+    href="/style.css"
+  /><link rel="stylesheet" href="/extra.css" />
+  <body class="tourism">
+    <header>
+      <strong
+        ><svg
+          width="36"
+          height="36"
+          viewBox="0 0 40 40"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path d="M4 36V19a16 16 0 0 1 32 0v17Z" fill="#125646" />
+          <circle cx="15" cy="15" r="5" fill="#f4c078" />
+          <path
+            d="M5 24Q15 23 25 35M10 35Q21 19 36 20M24 35Q28 27 36 26"
+            stroke="#fff8e9"
+            stroke-width="2.5"
+          /></svg
+        >دروب فلسطين</strong
+      >
+      <nav>
+        <button id="home">اكتشف</button><button id="mine">حجوزاتي</button>
+        <button id="stats">إحصائيات</button><button id="user">ملفي</button>
+      </nav>
+    </header>
+    <main>
+      <section id="explore">
+        <div class="hero">
+          <small>فلسطين / دليل الجولات والإقامات</small>
+          <h1>وين نروح اليوم؟</h1>
+          <p>اختار وجهتك واحجز جولة مع مرشد محلي أو ليلة في بيت ضيافة.</p>
+          <form id="search">
+            <input
+              name="q"
+              aria-label="البحث بالمعنى"
+              placeholder="صف اللي ببالك، مثل نزهة بين الجبال…"
+              maxlength="200"
+            /><button>بحث بالمعنى</button
+            ><button type="reset" class="light">عرض الكل</button>
+          </form>
+          <button class="caption" data-site="S9">القدس · قبة الصخرة ↖</button>
+        </div>
+        <div class="catalog">
+          <h2>استكشف الوجهات <span id="total"></span></h2>
+          <div class="filters">
+            <select id="city" aria-label="المدينة">
+              <option value="">كل المدن</option></select
+            ><select id="lang" aria-label="لغة المرشد">
+              <option value="">كل اللغات</option>
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+              <option value="fr">Français</option></select
+            ><select id="sort" aria-label="الترتيب">
+              <option value="">الترتيب المقترح</option>
+              <option value="up">الأقل سعرًا</option>
+              <option value="down">الأعلى سعرًا</option>
+              <option value="popular">الأكثر زيارة</option>
+            </select>
+          </div>
+        </div>
+        <p id="results" role="status"></p>
+        <div id="cards"></div>
+      </section>
+      <section id="trips" hidden>
+        <h1>حجوزاتي</h1>
+        <div id="list"></div>
+      </section>
+      <section id="other" hidden></section>
+    </main>
+    <dialog id="panel" aria-labelledby="place-title">
+      <button id="close" aria-label="إغلاق">×</button>
+      <div id="content"></div>
+    </dialog>
+    <output id="notice" hidden></output>
+    <footer>
+      دروب فلسطين · مشروع جامعي تجريبي. الأسعار والحجوزات للتوضيح فقط.
+      <a
+        href="https://github.com/maleksn/nosql-project#references"
+        target="_blank"
+        rel="noopener"
+        >المصادر وحقوق الصور</a
+      >
+    </footer>
+    <script src="/app.js"></script>
+    <script src="/views.js"></script>
+  </body>
+</html>
