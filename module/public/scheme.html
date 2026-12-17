@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Live schemas · Heritage</title
+  ><link rel="stylesheet" href="/style.css" /><link
+    rel="stylesheet"
+    href="/extra.css"
+  />
+  <body class="monitor schema">
+    <header>
+      <strong>Heritage / Database schemas</strong>
+      <nav><a href="/monitor">Monitor</a><a href="/">دروب فلسطين</a></nav>
+    </header>
+    <main>
+      <div id="cluster"></div>
+      <p id="summary" role="status">Inspecting the databases…</p>
+      <nav id="tabs"></nav>
+      <section id="schema"></section>
+      <p>
+        Fields reflect stored data, including optional properties. Redis
+        patterns with zero keys show the expected type. Counts represent
+        documents, nodes, relationships or keys.
+      </p>
+      <a href="/api/scheme">Open JSON</a> <button id="reload">Refresh</button>
+    </main>
+    <script src="/scheme.js"></script>
+  </body>
+</html>

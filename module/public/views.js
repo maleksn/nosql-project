@@ -1,0 +1,234 @@
+const byId = (id) => sites.find((s) => s._id === id)
+let matches = null,
+  cityIds = null,
+  cityRequest = 0,
+  searchRequest = 0,
+  rank = []
+function cards() {
+  const filtered = sites.filter(
+    (s) =>
+      (!matches || matches.some((m) => m.id === s._id)) &&
+      (!cityIds || cityIds.has(s._id)) &&
+      (!el('lang').value || s.guide.languages.includes(el('lang').value)),
+  )
+  const order = el('sort').value
+  const score = (s) => matches?.find((m) => m.id === s._id)?.similarity || 0
+  const visits = (s) => rank.find((m) => m[0] === s._id)?.[1] || 0
+  filtered.sort((a, b) =>
+    order === 'popular'
+      ? visits(b) - visits(a)
+      : order
+        ? (a.tour.price - b.tour.price) * (order === 'up' ? 1 : -1)
+        : score(b) - score(a),
+  )
+  el('results').textContent = matches
+    ? 'أقرب الأوصاف لمعنى بحثك · الرقم يبيّن التشابه الدلالي'
+    : ''
+  el('total').textContent = filtered.length
+  el('cards').innerHTML =
+    filtered
+      .map(
+        (s) =>
+          `<button class="site" data-site="${s._id}" aria-label="عرض تفاصيل ${s.name} في ${s.city}"><span class="scene"><img src="${s.photo}" alt="${s.name}، ${s.city}" loading="lazy"><span class="region">${s.city}</span></span><span class="copy"><span class="line"><b>${s.name}</b><small>${s.tag}</small></span><span class="desc">${s.description}</span><span class="line bottom"><span>${s.tour.price} ₪ <em>للجولة · ${s.tour.durationMinutes} د</em></span><span>${matches ? 'تشابه ' + score(s).toFixed(2) : order === 'popular' ? visits(s) + ' زيارة تجريبية' : 'التفاصيل'} ↖</span></span></button>`,
+      )
+      .join('') || 'ما في مواقع بتطابق خياراتك.'
+}
+function setupSearch() {
+  for (const city of new Set(sites.map((s) => s.city)))
+    el('city').add(new Option(city, city))
+  el('city').onchange = async () => {
+    const city = el('city').value
+    const request = ++cityRequest
+    try {
+      const ids = city
+        ? await api('sites-by-city?city=' + encodeURIComponent(city))
+        : null
+      if (request !== cityRequest) return
+      cityIds = ids ? new Set(ids) : null
+      cards()
+    } catch {
+      if (request !== cityRequest) return
+      cityIds = null
+      el('city').value = ''
+      cards()
+      el('results').textContent =
+        'تعذّر تحميل مواقع المدينة. اختر المدينة مرة ثانية.'
+    }
+  }
+  for (const id of ['lang', 'sort'])
+    el(id).onchange = async () => {
+      try {
+        if (el('sort').value === 'popular')
+          rank = (await api('analytics')).counts
+        cards()
+      } catch {
+        error()
+      }
+    }
+  el('search').onsubmit = async (e) => {
+    e.preventDefault()
+    const q = e.target.q.value.trim()
+    const request = ++searchRequest
+    el('results').textContent = 'بنبحث في أوصاف المواقع…'
+    try {
+      const results = q ? await api('search?q=' + encodeURIComponent(q)) : null
+      if (request !== searchRequest) return
+      matches = results
+      el('sort').value = ''
+      cards()
+    } catch {
+      if (request !== searchRequest) return
+      el('results').textContent = 'تعذّر البحث. حاول مجددًا.'
+    }
+  }
+  el('search').onreset = () => {
+    ++searchRequest
+    ++cityRequest
+    cityIds = null
+    matches = null
+    for (const id of ['city', 'lang', 'sort']) el(id).value = ''
+    cards()
+  }
+  cards()
+}
+function section(html) {
+  el('other').innerHTML = html
+  el('other').hidden = false
+  el('trips').hidden = el('explore').hidden = true
+  el('home').className = el('mine').className = ''
+}
+function bars(title, rows, label = (k) => k) {
+  return (
+    '<article><h2>' +
+    title +
+    '</h2>' +
+    rows
+      .map(
+        ([k, n]) =>
+          `<div class="bar"><span>${label(k)}</span><meter min="0" max="${rows[0][1]}" value="${n}"></meter><b>${n}</b></div>`,
+      )
+      .join('') +
+    '</article>'
+  )
+}
+function official() {
+  // PCBS, Domestic and Outbound Tourism Survey 2025, tables 3 and 4.
+  const destinations = [
+    ['نابلس', 21.3],
+    ['بيت لحم', 17.8],
+    ['رام الله والبيرة', 16.5],
+    ['أريحا والأغوار', 16.1],
+    ['قلقيلية', 15.3],
+    ['الخليل', 9.4],
+    ['طوباس والأغوار الشمالية', 1.2],
+    ['القدس', 0.7],
+    ['طولكرم', 0.7],
+    ['سلفيت', 0.4],
+    ['جنين', 0.4],
+  ]
+  section(`<h1>السياحة في الضفة الغربية</h1><nav><button class="active">المسح الرسمي ٢٠٢٥</button><button id="sim">نشاط المنصة التجريبي</button></nav>
+  <p>من بين أسر الضفة الغربية التي نفّذت رحلات محلية في ٢٠٢٥، كيف توزّعت الوجهات الرئيسية حسب المحافظة؟</p>
+  <div class="survey"><article><h2>الوجهة الرئيسية للرحلة</h2>${destinations.map(([city, value]) => '<div class="bar"><span>' + city + '</span><meter min="0" max="25" value="' + value + '"></meter><b dir="ltr">' + value + '%</b></div>').join('')}</article>
+  <article><small>مدة الإقامة</small><h2>٦٢٫٣٪ من الأسر قضت أكثر من يوم</h2><p>شملت رحلات هذه الأسر مبيتًا، مقابل ٣٧٫٧٪ اقتصرت رحلاتها على يوم واحد دون مبيت.</p>
+  <hr><h3>عن الأرقام</h3><p>النسب تخصّ الأسر حسب وجهة الرحلة، ولا تقيس عدد زوار معلم بعينه. قد يختلف المجموع قليلًا عن ١٠٠٪ بسبب التقريب.</p><a class="source" href="https://www.pcbs.gov.ps/media/wqjf14lo/book2757.pdf#page=33" target="_blank" rel="noopener">الجهاز المركزي للإحصاء الفلسطيني · مسح السياحة المحلية والخارجية ٢٠٢٥، الجدولان ٣ و٤ ↗</a></article></div>`)
+  el('sim').onclick = () => reports().catch(error)
+}
+async function reports(year = '') {
+  const a = await api('analytics?year=' + year)
+  const weekdays = [
+    'الأحد',
+    'الإثنين',
+    'الثلاثاء',
+    'الأربعاء',
+    'الخميس',
+    'الجمعة',
+    'السبت',
+  ]
+  const seasons = ['شتاء', 'ربيع', 'صيف', 'خريف']
+  const counts = {}
+  for (const [m, n] of a.months) {
+    const key = seasons[Math.floor((Number(m.slice(5)) % 12) / 3)]
+    counts[key] = (counts[key] || 0) + n
+  }
+  const years = Array.from(
+    { length: new Date().getFullYear() - 2024 },
+    (_, i) => 2025 + i,
+  )
+  section(`<h1>نشاط المنصة</h1><nav><button id="official">المسح الرسمي ٢٠٢٥</button><button class="active">نشاط المنصة التجريبي</button></nav><select id="year" aria-label="السنة"><option value="">كل السنوات</option>${years.map((y) => '<option>' + y + '</option>').join('')}</select>
+ <p>بيانات تجريبية · التوقيت العالمي UTC · ${a.total} زيارة · متوسط المدة من الحجز للزيارة ${a.total ? a.lead.toFixed(2) + ' يوم' : '—'}</p>
+ <div class="report">${
+   a.total
+     ? bars('المواقع الأكثر زيارة', a.counts, (k) => byId(k)?.name) +
+       bars(
+         'مواسم الذروة',
+         Object.entries(counts).sort((a, b) => b[1] - a[1]),
+       ) +
+       bars('الأشهر', a.months) +
+       bars('أيام الأسبوع', a.week, (k) => weekdays[k]) +
+       bars('أكثر التواريخ ازدحامًا', a.days)
+     : '<p>ما في زيارات بهالفترة.</p>'
+ }
+ <article><h2>تقييم المواقع من ٥</h2>${a.siteRatings.map((r) => '<p>' + byId(r.site).name + ' ★ ' + r.avg.toFixed(2) + '</p>').join('') || 'لا يوجد تقييمات'}</article>
+ <article><h2>تقييم المرشدين من ٥</h2>${a.guideRatings.map((r) => '<p>' + sites.find((s) => s.guide._id === r.guide).guide.name + ' ★ ' + r.avg.toFixed(2) + '</p>').join('') || 'لا يوجد تقييمات'}</article></div>`)
+  el('official').onclick = official
+  el('year').value = year
+  el('year').onchange = (e) => reports(e.target.value).catch(error)
+}
+el('stats').onclick = official
+function profilePage() {
+  const demo = user._id === 'V1'
+  const checks = tags
+    .map(
+      (x) =>
+        `<label><input type="checkbox" name="interests" value="${x}" ${!demo && user.interests.includes(x) ? 'checked' : ''}> ${x}</label>`,
+    )
+    .join(' ')
+  section(`<h1>${demo ? 'إنشاء ملف زائر' : 'تعديل ملفّي'}</h1>
+  <p>بتقدر ترجع لملفك وحجوزاتك من هالمتصفح خلال 30 دقيقة من إنشاء الملف. بعدها بترجع للزائر التجريبي.</p>
+  <form id="profile">
+    <label for="visitorName">الاسم</label>
+    <input id="visitorName" name="name" placeholder="اسمك" required maxlength="45">
+    <fieldset><legend>اهتماماتك (اختر واحدًا على الأقل)</legend>${checks}</fieldset>
+    <label for="language">اللغة المفضّلة</label>
+    <select id="language" name="languages" required><option value="ar">العربية</option><option value="en">English</option><option value="fr">Français</option></select>
+    <button type="submit">${demo ? 'إنشاء الملف' : 'حفظ التعديلات'}</button>
+    ${demo ? '' : '<button type="button" class="light" id="endSession">إنهاء الجلسة والعودة للزائر التجريبي</button>'}
+    <p id="message" role="alert"></p>
+  </form>`)
+  const form = el('profile')
+  if (!demo) {
+    el('visitorName').value = user.name
+    el('language').value = user.languages[0]
+    el('endSession').onclick = async () => {
+      if (!confirm('بعد إنهاء الجلسة ما رح تقدر ترجع لهالملف وحجوزاته. متأكد؟'))
+        return
+      try {
+        await api('profile', { mode: 'end' })
+        location.reload()
+      } catch {
+        el('message').textContent = 'تعذّر إنهاء الجلسة.'
+      }
+    }
+  }
+  form.onsubmit = async (e) => {
+    e.preventDefault()
+    const f = new FormData(form)
+    if (!f.getAll('interests').length || !f.get('name').trim()) {
+      el('message').textContent = 'اكتب اسمك واختر اهتمامًا واحدًا على الأقل.'
+      return
+    }
+    try {
+      await api('profile', {
+        mode: demo ? 'create' : 'edit',
+        visitor: user._id,
+        name: f.get('name'),
+        interests: f.getAll('interests'),
+        languages: f.getAll('languages'),
+      })
+      location.reload()
+    } catch {
+      el('message').textContent = 'تعذّر الحفظ. حدّث الصفحة وتأكد من جلستك.'
+    }
+  }
+}
+el('user').onclick = profilePage
