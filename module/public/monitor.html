@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>مراقبة قواعد البيانات</title
+  ><link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/extra.css" />
+  <body class="monitor">
+    <header>
+      <strong>دروب فلسطين / مراقبة البيانات</strong
+      ><span id="live">جارٍ الاتصال</span><a href="/scheme">السكيما</a
+      ><a href="/" target="_blank">افتح المنصة ↗</a>
+    </header>
+    <main>
+      <div id="cluster" dir="ltr"></div>
+      <section id="ops"></section>
+      <div class="monitor-tools">
+        <label
+          >أوامر كل قاعدة
+          <select id="limit">
+            <option value="3">آخر ٣</option>
+            <option value="5" selected>آخر ٥</option>
+            <option value="10">آخر ١٠</option>
+            <option value="20">آخر ٢٠</option>
+          </select>
+        </label>
+        <span>اضغط على أي أمر لتثبيته وتكبيره</span>
+        <button id="pause" aria-pressed="false">تجميد العرض</button>
+      </div>
+      <div id="grid" dir="ltr"></div>
+      <div class="monitor-tools">
+        <h2>سجل أوامر التطبيق</h2>
+        <select id="base" aria-label="قاعدة البيانات">
+          <option value="">كل القواعد</option>
+        </select>
+        <select id="operation" aria-label="نوع الأمر">
+          <option value="">كل الأوامر</option>
+          <option>Read</option>
+          <option>Write</option>
+        </select>
+        <div id="pages"></div>
+      </div>
+      <p>آخر ٨٠ أمرًا عبر نسختَي التطبيق. قراءة المراقبة نفسها ما بتظهر هون.</p>
+      <div id="log" dir="ltr"></div>
+      <dialog id="zoom" aria-labelledby="zoomTitle">
+        <div class="monitor-tools">
+          <button id="dismiss">إغلاق ×</button>
+          <h2 id="zoomTitle" dir="ltr"></h2>
+          <div id="browse"></div>
+        </div>
+        <div id="snapshot" dir="ltr"></div>
+      </dialog>
+    </main>
+    <script src="/monitor.js"></script>
+  </body>
+</html>
