@@ -1,4 +1,6 @@
+// Find a monitor element by ID.
 const el = (id) => document.getElementById(id)
+// Show special characters as text so a command cannot change the page.
 const esc = (v) =>
   String(v)
     .replaceAll('&', '&amp;')
@@ -9,8 +11,10 @@ let before = {},
   last = '',
   op = '',
   stamps = {}
+// Make a text copy for comparison. Ignore the time left on Redis keys.
 const snapshot = (v) =>
   JSON.stringify(v, (k, x) => (k === 'ttl' ? undefined : x))
+// Build a key to find the same record after the next refresh.
 const identity = (c, v) =>
   c + ':' + (v._id || v.key || v.ref || JSON.stringify(v))
 
@@ -19,7 +23,10 @@ let paused = false,
   page = 0
 const rowsByDb = []
 const zoom = el('zoom')
+// Close the large view.
 el('dismiss').onclick = () => zoom.close()
+// 1. Pause or restart updates.
+// 2. Change the button so the user can see the current state.
 function pause(value) {
   paused = value
   el('ops').inert = value
@@ -31,7 +38,10 @@ function pause(value) {
     showLog()
   }
 }
+// Switch between live and paused updates.
 el('pause').onclick = () => pause(!paused)
+// 1. Find the current page and the last page.
+// 2. Set up the back and next buttons.
 function pager(target, current, count, go) {
   const pages = Math.max(1, Math.ceil(count / 5))
   target.innerHTML =
@@ -44,15 +54,21 @@ function pager(target, current, count, go) {
     '</bdi><button ' +
     (current + 1 >= pages ? 'disabled' : '') +
     '>التالي</button>'
+  // Go back one page.
   target.firstElementChild.onclick = () => go(current - 1)
+  // Go forward one page.
   target.lastElementChild.onclick = () => go(current + 1)
 }
+// Make the Read or Write label for this command.
 function label(l) {
   return `<span class="kind ${l.operation}">${l.operation}</span><strong>${esc(l.base)}</strong><span>${l.time.slice(11, 19)} UTC · ${esc(l.instance || 'lab')}</span>`
 }
+// Format the command text for the monitor.
 function command(l) {
   return `<button class="command"><span class="meta">${label(l)}<span class="expand" aria-label="تكبير">⤢</span></span><code>${esc(l.command)}</code></button>`
 }
+// 1. Get the full command.
+// 2. Open it in a larger view so long queries are easy to read.
 function focusCommand(l) {
   el('zoomTitle').textContent = l.base
   el('browse').replaceChildren()
@@ -60,12 +76,16 @@ function focusCommand(l) {
     `<div class="meta">${label(l)}</div><code>${esc(l.command)}</code>`
   zoom.showModal()
 }
+// Show one row with its data and change label.
 function rowHtml({ c, v, change, stamp }) {
   return `<div class="row ${change ? 'flash' : ''}"><b>${esc(c)}</b> ${change || (Date.now() - stamp < 12000 ? 'CHANGED' : '')}<pre>${esc(JSON.stringify(v))}</pre></div>`
 }
+// 1. Get the saved rows for one database.
+// 2. Show them in pages in a larger window.
 function browse(i) {
   const rows = rowsByDb[i] || []
   el('zoomTitle').textContent = names[i] + ' · ' + rows.length
+  // Pick the rows for this page and update the page buttons.
   function go(n) {
     el('snapshot').innerHTML = rows
       .slice(n * 5, n * 5 + 5)
@@ -77,6 +97,8 @@ function browse(i) {
   go(0)
   zoom.showModal()
 }
+// 1. Filter commands by database and type.
+// 2. Show one page and let the user open a full command.
 function showLog() {
   const filtered = entries.filter(
     (l) =>
@@ -89,6 +111,7 @@ function showLog() {
   el('log')
     .querySelectorAll('button')
     .forEach((b, i) => (b.onclick = () => focusCommand(visible[i])))
+  // Show the selected page of commands.
   pager(el('pages'), page, filtered.length, (n) => {
     pause(true)
     page = n
@@ -96,6 +119,7 @@ function showLog() {
   })
 }
 for (const name of names) el('base').add(new Option(name, name))
+// Start at the first page when a filter changes.
 el('base').onchange = el('operation').onchange = () => {
   page = 0
   showLog()
@@ -107,6 +131,8 @@ el('grid').innerHTML = names
   )
   .join('')
 let recent = {}
+// 1. Pick recent commands for this database.
+// 2. Show the selected number and mark new commands.
 function showRecent(name, i, animate = false) {
   const cmd = el('q' + i)
   const lines = (recent[name] || []).slice(0, Number(el('limit').value))
@@ -120,6 +146,7 @@ function showRecent(name, i, animate = false) {
           `<button class="command"><span class="kind ${l.operation}">${l.operation}</span><code>${esc(l.command)}</code><time title="${esc(l.instance || 'lab')} · UTC">${l.time.slice(11, 19)}</time></button>`,
       )
       .join('') || '<p dir="rtl">بانتظار أوامر</p>'
+  // Connect each button to the full command for that row.
   cmd.querySelectorAll('button').forEach((button, index) => {
     button.onclick = () => focusCommand(lines[index])
   })
@@ -134,7 +161,11 @@ function showRecent(name, i, animate = false) {
       1400,
     )
 }
+// Update all four lists when the user changes the row limit.
 el('limit').onchange = () => names.forEach((name, i) => showRecent(name, i))
+// 1. Compare this database with the last copy.
+// 2. Mark new, changed and missing records.
+// 3. Put recent changes first and show the record count.
 function draw(name, i, data) {
   showRecent(name, i, true)
   if (data.error) {
@@ -147,6 +178,7 @@ function draw(name, i, data) {
   for (const [c, items] of Object.entries(data))
     for (const v of items) {
       const k = identity(c, v),
+        // Ignore a change in TTL alone. The value must change.
         value = snapshot(v)
       const change =
         prev && prev.get(k) !== value ? (prev.has(k) ? 'UPDATE' : 'NEW') : ''
@@ -170,6 +202,7 @@ function draw(name, i, data) {
   const records = el('n' + i)
   records.disabled = !rows.length
   records.textContent = curr.size + ' records ↗'
+  // Open the full list of records for this database.
   records.onclick = () => browse(i)
   const first = rows[0]
   const status = el('change' + i)
@@ -180,15 +213,19 @@ function draw(name, i, data) {
   status.className = first?.change ? 'flash' : ''
   before[name] = curr
 }
+// 1. Ask the server for the latest data from all four databases.
+// 2. Update the lists, server roles and provider actions.
 async function refresh() {
   try {
     if (paused) return
+    // Read the monitor data and the recent command history together.
     const { state, log, byBase, instance, nodes } = await (
       await fetch('/api/monitor')
     ).json()
     if (paused) return
     recent = byBase
     names.forEach((n, i) => draw(n, i, state[n]))
+    // Show provider actions only for bookings that can move to the next step.
     const waiting = (state.MongoDB.bookings || []).filter((b) =>
       ['requested', 'confirmed'].includes(b.status),
     )
@@ -222,10 +259,13 @@ async function refresh() {
     setTimeout(refresh, 1300)
   }
 }
+// 1. Read the chosen booking and new status.
+// 2. Ask the server to confirm or finish the booking.
 el('ops').onclick = async (e) => {
   if (!e.target.dataset.id) return
   e.target.disabled = true
   try {
+    // The backend checks the status in MongoDB before it changes the booking.
     const r = await fetch('/api/provider', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

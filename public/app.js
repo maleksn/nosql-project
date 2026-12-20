@@ -1,4 +1,6 @@
+// Find a page element by its ID.
 const el = (id) => document.getElementById(id)
+// Turn special characters into safe text before showing them on the page.
 const escapeText = (s) =>
   String(s)
     .replaceAll('&', '&amp;')
@@ -14,8 +16,11 @@ const labels = {
   completed: 'مكتمل',
   cancelled: 'ملغي',
 }
+// Get today's date in Palestine for the booking form.
 const day = () =>
   new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Hebron' })
+// 1. Build an API request. Send JSON for changes and use GET for reads.
+// 2. Check the reply and return the data.
 async function api(path, data) {
   const response = await fetch(
     '/api/' + path,
@@ -30,11 +35,14 @@ async function api(path, data) {
   if (!response.ok) throw Error()
   return response.json()
 }
+// Close the site window and show an error message.
 function error() {
   el('panel').close()
   el('notice').hidden = false
   el('notice').textContent = 'تعذّرت العملية. حدّث الصفحة وحاول مرة ثانية.'
 }
+// 1. Choose the site list or bookings.
+// 2. Show the right section and mark its button.
 function view(trips) {
   el('other').hidden = true
   el('explore').hidden = trips
@@ -42,6 +50,8 @@ function view(trips) {
   el('mine').className = trips ? 'active' : ''
   el('home').className = trips ? '' : 'active'
 }
+// 1. Keep review text that the visitor is still writing.
+// 2. Draw the bookings with their status and allowed actions.
 function render() {
   const drafts = new Map(
     Array.from(el('list').querySelectorAll('form'), (f) => [
@@ -51,6 +61,7 @@ function render() {
   )
   el('list').innerHTML =
     bookings
+      // Find the site and show one card for each service in the booking.
       .map((b) => {
         const site = sites.find((s) => s._id === b.site)
         const tour = b.kind === 'tour'
@@ -71,9 +82,12 @@ function render() {
     }
   }
 }
+// 1. Send a booking, cancellation or review for this visitor.
+// 2. Use the new list from the server to refresh the bookings page.
 async function send(data) {
   el('notice').hidden = true
   try {
+    // The backend saves the action in MongoDB and runs any new jobs.
     bookings = await api('action', { ...data, visitor: user._id })
     el('panel').close()
     render()
@@ -82,14 +96,21 @@ async function send(data) {
     error()
   }
 }
+// 1. Find the site and load details, suggestions and photo credits together.
+// 2. Show the site, nearby places and reviews.
+// 3. Show the prices and set up the booking form.
 async function openSite(id) {
   const s = sites.find((v) => v._id === id)
+  // These requests read data. Opening the page does not count as a visit.
   const [d, suggested, credits] = await Promise.all([
+    // Get details from all four databases.
     api('site?id=' + id),
+    // Ask Neo4j for suggestions based on shared interests.
     api('recommendations'),
     fetch('/credits.json').then((r) => r.json()),
   ])
   const photo = credits[id]
+  // Skip this site and show at most three other sites.
   const picks = suggested.filter(([k]) => k !== id).slice(0, 3)
   el('content').innerHTML =
     `<div class="detail"><div class="detail-photo"><img src="${s.photo}" alt="${s.name}"><div dir="ltr"><a href="${photo.source}" target="_blank" rel="noopener">${escapeText(photo.author)}</a> · <a href="${photo.terms}" target="_blank" rel="noopener">${photo.license}</a></div></div>
@@ -102,9 +123,11 @@ async function openSite(id) {
  ${d.nearby.length ? '<h3>في نفس المنطقة</h3>' + d.nearby.map((k) => '<button class="light" data-pick="' + k + '">' + byId(k).name + '</button>').join('') : ''}
  ${picks.length ? '<h3>زوار بيشاركوك اهتماماتك زاروا كمان</h3>' + picks.map(([k]) => '<button class="light" data-pick="' + k + '">' + byId(k).name + '</button>').join('') : ''}
  <h3>آراء الزوّار التجريبية</h3>${d.top.map((x) => '<p>' + (x.kind === 'stay' ? 'الإقامة' : 'الجولة') + ' ★ ' + x.rating + ' · ' + escapeText(x.comment) + '</p>').join('') || 'ما في تقييمات بعد.'}</div></div>`
+  // Show the note about two bookings only when the visitor picks a bundle.
   el('content').querySelector('[name=kind]').onchange = (e) => {
     el('bundleInfo').hidden = e.target.value !== 'bundle'
   }
+  // Read the form and send the service and date for this site.
   el('content').querySelector('form').onsubmit = async (e) => {
     e.preventDefault()
     const f = e.target
@@ -116,6 +139,7 @@ async function openSite(id) {
     })
     f.querySelector('button').disabled = false
   }
+  // Open a nearby or suggested site when its button is clicked.
   el('content').onclick = (e) => {
     if (e.target.dataset.pick) openSite(e.target.dataset.pick).catch(error)
   }
@@ -123,15 +147,19 @@ async function openSite(id) {
   el('panel').scrollTop = 0
   el('close').focus({ preventScroll: true })
 }
+// Close the details window.
 el('close').onclick = () => el('panel').close()
+// Open the visitor's bookings and show the current list.
 el('mine').onclick = () => {
   render()
   view(true)
 }
+// Return to the sites and update visit counts if a ranking is active.
 el('home').onclick = () => {
   view(false)
   if (isRanked()) refreshRank()
 }
+// Read the booking ID from the selected card and send the action.
 el('list').onclick = (e) => {
   if (e.target.dataset.action)
     send({
@@ -139,6 +167,7 @@ el('list').onclick = (e) => {
       id: e.target.closest('article').dataset.id,
     })
 }
+// Send a separate score and comment for the selected service.
 el('list').onsubmit = (e) => {
   e.preventDefault()
   send({
@@ -148,8 +177,11 @@ el('list').onsubmit = (e) => {
     comment: e.target.comment.value,
   })
 }
+// 1. Load the home page data when the page is ready.
+// 2. Set up filters, site buttons and booking updates.
 window.addEventListener('DOMContentLoaded', () =>
   api('home')
+    // Keep the current user and site data in the browser.
     .then((data) => {
       sites = data.sites
       bookings = data.bookings
@@ -157,14 +189,17 @@ window.addEventListener('DOMContentLoaded', () =>
       tags = data.interests
       el('user').textContent = user._id === 'V1' ? 'ملفي' : user.name
       setupSearch()
+      // Open the selected site by its ID.
       el('explore').onclick = (e) => {
         const key = e.target.closest('[data-site]')?.dataset.site
         if (key) openSite(key).catch(error)
       }
       view(false)
+      // Check bookings every 1.8 seconds while the list is open. Avoid interrupting a form.
       setInterval(async () => {
         if (!el('trips').hidden && !document.activeElement.closest('form')) {
           try {
+            // Ask MongoDB for the latest bookings through the API.
             let next = await api('mine')
             if (JSON.stringify(next) !== JSON.stringify(bookings)) {
               bookings = next

@@ -164,29 +164,45 @@ const catalog = [
     'دار البئر',
   ],
 ]
+// Take one copy of each interest from the site list.
 export const interests = [...new Set(['تراث', ...catalog.map((x) => x[3])])]
+// 1. Check that the ID starts with S and a positive number.
+// 2. Reject numbers outside the site list.
 export const validSite = (id) =>
   typeof id === 'string' &&
   /^S[1-9]\d*$/.test(id) &&
   Number(id.slice(1)) <= catalog.length
+// 1. Check which data updates are already done.
+// 2. Add missing records, links, visits and reviews.
+// 3. Refresh search and visit counts in Redis.
 export async function upgrade() {
+  // 1. Look for the document by ID.
+  // 2. Insert it only if it is missing. Keep existing data.
   const seed = async (c, _id, data) =>
     db
       .collection(c)
       .updateOne({ _id }, { $setOnInsert: data }, { upsert: true })
+  // Make each VISITED link ID unique so a retry cannot count the same tour twice.
   await graph(
     'CREATE CONSTRAINT visit_id IF NOT EXISTS FOR ()-[v:VISITED]-() REQUIRE v.id IS UNIQUE',
   )
+  // 1. Look up the version in MongoDB.
+  // 2. Return true if this update is already saved.
   const applied = async (version) =>
     !!(await db.collection('migrations').findOne({ _id: version }))
+  // Check if the old login fields still need to be removed.
   if (!(await applied('v6'))) {
     const visitors = db.collection('visitors')
+    // Check for the old email index before trying to remove it.
     if (await visitors.indexExists('email_1'))
+      // Remove the email index because profiles no longer use email.
       await visitors.dropIndex('email_1')
+    // Remove old login fields from all visitors. Keep their profile data.
     await visitors.updateMany(
       {},
       { $unset: { email: 1, salt: 1, digest: 1, password: 1 } },
     )
+    // Save the v6 marker so the next start can skip this step.
     await db
       .collection('migrations')
       .updateOne(
@@ -195,6 +211,7 @@ export async function upgrade() {
         { upsert: true },
       )
   }
+  // Check if we need to load the full site list.
   if (!(await applied('v4'))) {
     for (const [
       i,
@@ -204,7 +221,9 @@ export async function upgrade() {
         id = 'S' + n,
         g = 'G' + n,
         h = 'H' + n
+      // Insert the city once, even if it has many sites.
       await seed('cities', city, { name: city })
+      // Update the site details or create a site if the ID is new.
       await db.collection('sites').updateOne(
         { _id: id },
         {
@@ -218,6 +237,7 @@ export async function upgrade() {
         },
         { upsert: true },
       )
+      // Add the guide with languages, services and photo details.
       await seed('guides', g, {
         name: guide,
         description: 'جولات محلية في ' + city,
@@ -225,6 +245,7 @@ export async function upgrade() {
         services: ['جولة مشي'],
         photos: [{ file: g + '.jpg', alt: guide }],
       })
+      // Add a guesthouse with a site ID, price and room details.
       await seed('guesthouses', h, {
         name: house,
         city,
@@ -235,38 +256,49 @@ export async function upgrade() {
         services: ['إفطار'],
         photos: [{ file: h + '.jpg', alt: house }],
       })
+      // Link a tour to its site and guide using their IDs.
       await seed('tours', 'T' + n, {
         guide: g,
         site: id,
         price: 30 + 10 * n,
         durationMinutes: 60 + 30 * (n % 3),
       })
+      // Reuse or create nodes for the site, city, guide and house.
       await graph(
+        // Link the site and house to the city, the guide to the site and the site to its theme.
         `MERGE (s:Site {id:$id}) SET s.name=$name
    MERGE (c:City {id:$city}) MERGE (g:Guide {id:$g}) MERGE (h:Guesthouse {id:$h})
    MERGE (s)-[:LOCATED_IN]->(c) MERGE (h)-[:LOCATED_IN]->(c) MERGE (g)-[:COVERS]->(s)
    MERGE (i:Interest {id:$tag}) MERGE (s)-[:HAS_THEME]->(i)`,
         { id, name, city, g, h, tag },
       )
+      // Delete old site text from Redis so the next read gets fresh data.
       await redis.del('site:' + id)
     }
+    // Link pairs of sites in the same city with NEAR. This is not a distance check.
     await graph(
+      // The ID order prevents self links and keeps only one direction per pair.
       'MATCH (a:Site)-[:LOCATED_IN]->(c:City)<-[:LOCATED_IN]-(b:Site) WHERE a.id<b.id MERGE (a)-[:NEAR]->(b)',
     )
+    // Save v4 after the sites and links are ready.
     await db
       .collection('migrations')
       .insertOne({ _id: 'v4', applied: new Date() })
   }
+  // Check if sample visits have already been added.
   if (!(await applied('v2'))) {
     for (const [user, tags] of [
       ['V2', ['تراث', 'فنون', 'طبيعة', 'عمارة']],
       ['V3', ['تراث', 'آثار', 'حرف', 'طعام']],
     ]) {
+      // Change the interests for two sample visitors in MongoDB.
       await db
         .collection('visitors')
         .updateOne({ _id: user }, { $set: { interests: tags } })
+      // Copy their interests to Neo4j as links.
       await profileGraph(user, tags)
     }
+    // Make 36 sample tours. Put more visits in April to show a busy month.
     for (let i = 0; i < 36; i++) {
       const id = 'season' + i,
         site = 'S' + (4 + (i % 5)),
@@ -274,6 +306,7 @@ export async function upgrade() {
         days = (i % 9) + 1
       const time = Date.UTC(2025, i < 20 ? 3 : i % 12, 1 + (i % 25), 9),
         created = time - days * 86400000
+      // Save a completed booking with its start and end times.
       await seed('bookings', id, {
         visitor,
         site,
@@ -283,10 +316,12 @@ export async function upgrade() {
         status: 'completed',
         pending: [],
       })
+      // Link this visitor and site with the booking ID.
       await graph(
         'MATCH (v:Visitor {id:$visitor}),(s:Site {id:$site}) MERGE (v)-[:VISITED {id:$id}]->(s)',
         { visitor, site, id },
       )
+      // Write one visit at the end time and include the wait in days.
       await point(
         'visits,site=' +
           site +
@@ -297,6 +332,7 @@ export async function upgrade() {
           ' ' +
           time,
       )
+      // Write a separate booking event at the time of the request.
       await point(
         'bookings,site=' +
           site +
@@ -306,14 +342,17 @@ export async function upgrade() {
           created,
       )
     }
+    // Mark the sample visits as complete in MongoDB.
     await db
       .collection('migrations')
       .insertOne({ _id: 'v2', applied: new Date() })
   }
+  // Find old bookings that have no service ID.
   for (const b of await db
     .collection('bookings')
     .find({ service: { $exists: false } })
     .toArray()) {
+    // Save the tour ID or house ID for each old booking.
     await db.collection('bookings').updateOne(
       { _id: b._id },
       {
@@ -321,12 +360,15 @@ export async function upgrade() {
       },
     )
   }
+  // Check if sample reviews still need to be added.
   if (!(await db.collection('migrations').findOne({ _id: 'v3' }))) {
+    // Find only bookings with IDs that start with season.
     for (const b of await db
       .collection('bookings')
       .find({ _id: /^season/ })
       .toArray()) {
       const rating = 3 + (Number(b._id.slice(6)) % 3)
+      // Save one sample review for this booking.
       await seed('reviews', b._id, {
         booking: b._id,
         kind: 'tour',
@@ -341,6 +383,7 @@ export async function upgrade() {
         ][rating - 3],
         pending: [],
       })
+      // Write the score to InfluxDB with the site, guide and booking IDs.
       await point(
         'ratings,site=' +
           b.site +
@@ -355,30 +398,36 @@ export async function upgrade() {
       )
     }
     for (const i of [2, 4, 6]) {
+      // Add French to these guides once. $addToSet skips repeated values.
       await db
         .collection('guides')
         .updateOne({ _id: 'G' + i }, { $addToSet: { languages: 'fr' } })
     }
     for (const i of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      // Save the room details and site ID for each house.
       await db
         .collection('guesthouses')
         .updateOne(
           { _id: 'H' + i },
           { $set: { rooms: [{ type: 'double', capacity: 2 }], site: 'S' + i } },
         )
+      // Update the tour length in minutes.
       await db
         .collection('tours')
         .updateOne(
           { _id: 'T' + i },
           { $set: { durationMinutes: 60 + 30 * (i % 3) } },
         )
+      // Remove the old tour from Redis so the new length can appear.
       await redis.del('tour:S' + i)
     }
+    // Save v3 after the reviews and service changes are ready.
     await db
       .collection('migrations')
       .insertOne({ _id: 'v3', applied: new Date() })
   }
   // Editorial suggestions are separate from the descriptions used for semantic search.
+  // Check if the site tips are already in MongoDB.
   if (!(await applied('v5'))) {
     const highlights = [
       'تتبّع التفاصيل الصغيرة في مشهد شجرة الحياة، وقارن بين رسوم الحيوانات والزخارف الهندسية في أرضيات الفسيفساء.',
@@ -406,14 +455,18 @@ export async function upgrade() {
       throw Error('Missing destination highlights')
     for (const [i, highlight] of highlights.entries()) {
       const id = 'S' + (i + 1)
+      // Save a short tip for this site without changing its search text.
       await db
         .collection('sites')
         .updateOne({ _id: id }, { $set: { highlight } })
+      // Clear the old site copy in Redis.
       await redis.del('site:' + id)
     }
+    // Save v5 so the next start can skip the tips.
     await db
       .collection('migrations')
       .insertOne({ _id: 'v5', applied: new Date() })
   }
+  // Build search vectors and count completed tours for each site.
   await indexSites()
 }

@@ -3,6 +3,7 @@ x-mongo: &mongo
   image: mongo:7.0
   command: mongod --replSet heritageRS --bind_ip_all --wiredTigerCacheSizeGB 0.3 --oplogSize 128
   healthcheck:
+    # Ask MongoDB to reply before the setup service starts.
     test: ["CMD","mongosh","--quiet","--eval","db.adminCommand({ping:1})"]
     interval: 20s
     start_period: 30s
@@ -13,6 +14,7 @@ x-node: &node
   image: palestine-heritage-app:latest
   restart: on-failure:5
   healthcheck:
+    # Ask the app to report when it is ready.
     test: ["CMD","node","-e","fetch('http://localhost:3080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
     interval: 5s
     timeout: 4s
@@ -33,7 +35,9 @@ services:
       mongo: {condition: service_healthy}
       mongo2: {condition: service_healthy}
       mongo3: {condition: service_healthy}
+    # Check the MongoDB group with rs.status() before setting it up.
     entrypoint: ["mongosh","--host","mongo","--quiet","--eval"]
+    # Error 94 means the group is new. rs.initiate adds its three members.
     command:
       - |
         try { rs.status() } catch(e) {
@@ -56,6 +60,7 @@ services:
     volumes: [influx-data:/var/lib/influxdb]
   redis:
     image: redis:8.2-bookworm
+    # Save Redis writes to a file so the data can return after a restart.
     command: redis-server --appendonly yes
     volumes: [redis-data:/data]
   encoder:
