@@ -3,9 +3,38 @@ let matches = null,
   cityIds = null,
   cityRequest = 0,
   searchRequest = 0,
-  rank = []
+  rankRequest = 0,
+  rank = null,
+  rankMessage = ''
+const isRanked = () => ['popular', 'period'].includes(el('sort').value)
+async function refreshRank() {
+  const request = ++rankRequest
+  const period = el('sort').value === 'period'
+  el('period').hidden = !period
+  rank = null
+  if (!isRanked()) return cards()
+  const from = el('from').value, to = el('to').value
+  if (period && (!el('period').checkValidity() || from > to)) {
+    rankMessage = 'اختر تاريخين صالحين، بداية الفترة قبل نهايتها أو في نفس اليوم.'
+    return cards()
+  }
+  rankMessage = 'جارٍ تحميل الزيارات…'
+  cards()
+  try {
+    const rows = await api(period ? 'visits-by-date?' + new URLSearchParams({ from, to }) : 'popular')
+    if (request !== rankRequest) return
+    rank = rows
+    rankMessage = 'زيارات المنصة التجريبية · ' + (period ? from + ' إلى ' + to : 'كل الفترات')
+  } catch {
+    if (request !== rankRequest) return
+    rankMessage = 'تعذّر تحميل الزيارات. حاول مرة أخرى.'
+  }
+  cards()
+}
 function cards() {
-  const filtered = sites.filter(
+  const ranked = isRanked()
+  const candidates = ranked ? (rank || []).map(([id]) => byId(id)).filter(Boolean) : sites
+  const filtered = candidates.filter(
     (s) =>
       (!matches || matches.some((m) => m.id === s._id)) &&
       (!cityIds || cityIds.has(s._id)) &&
@@ -14,14 +43,13 @@ function cards() {
   const order = el('sort').value
   const score = (s) => matches?.find((m) => m.id === s._id)?.similarity || 0
   const visits = (s) => rank.find((m) => m[0] === s._id)?.[1] || 0
-  filtered.sort((a, b) =>
-    order === 'popular'
-      ? visits(b) - visits(a)
-      : order
+  if (!ranked)
+    filtered.sort((a, b) =>
+      order
         ? (a.tour.price - b.tour.price) * (order === 'up' ? 1 : -1)
         : score(b) - score(a),
-  )
-  el('results').textContent = matches
+    )
+  el('results').textContent = ranked ? rankMessage : matches
     ? 'أقرب الأوصاف لمعنى بحثك · الرقم يبيّن التشابه الدلالي'
     : ''
   el('total').textContent = filtered.length
@@ -29,9 +57,9 @@ function cards() {
     filtered
       .map(
         (s) =>
-          `<button class="site" data-site="${s._id}" aria-label="عرض تفاصيل ${s.name} في ${s.city}"><span class="scene"><img src="${s.photo}" alt="${s.name}، ${s.city}" loading="lazy"><span class="region">${s.city}</span></span><span class="copy"><span class="line"><b>${s.name}</b><small>${s.tag}</small></span><span class="desc">${s.description}</span><span class="line bottom"><span>${s.tour.price} ₪ <em>للجولة · ${s.tour.durationMinutes} د</em></span><span>${matches ? 'تشابه ' + score(s).toFixed(2) : order === 'popular' ? visits(s) + ' زيارة تجريبية' : 'التفاصيل'} ↖</span></span></button>`,
+          `<button class="site" data-site="${s._id}" aria-label="عرض تفاصيل ${s.name} في ${s.city}"><span class="scene"><img src="${s.photo}" alt="${s.name}، ${s.city}" loading="lazy"><span class="region">${s.city}</span></span><span class="copy"><span class="line"><b>${s.name}</b><small>${s.tag}</small></span><span class="desc">${s.description}</span><span class="line bottom"><span>${s.tour.price} ₪ <em>للجولة · ${s.tour.durationMinutes} د</em></span><span>${ranked ? visits(s) + ' زيارة تجريبية' : matches ? 'تشابه ' + score(s).toFixed(2) : 'التفاصيل'} ↖</span></span></button>`,
       )
-      .join('') || 'ما في مواقع بتطابق خياراتك.'
+      .join('') || (ranked ? (rank ? 'ما في زيارات بتطابق خياراتك.' : '') : 'ما في مواقع بتطابق خياراتك.')
 }
 function setupSearch() {
   for (const city of new Set(sites.map((s) => s.city)))
@@ -55,16 +83,12 @@ function setupSearch() {
         'تعذّر تحميل مواقع المدينة. اختر المدينة مرة ثانية.'
     }
   }
-  for (const id of ['lang', 'sort'])
-    el(id).onchange = async () => {
-      try {
-        if (el('sort').value === 'popular')
-          rank = (await api('analytics')).counts
-        cards()
-      } catch {
-        error()
-      }
-    }
+  el('lang').onchange = cards
+  el('sort').onchange = refreshRank
+  el('period').onsubmit = (e) => {
+    e.preventDefault()
+    refreshRank()
+  }
   el('search').onsubmit = async (e) => {
     e.preventDefault()
     const q = e.target.q.value.trim()
@@ -75,7 +99,7 @@ function setupSearch() {
       if (request !== searchRequest) return
       matches = results
       el('sort').value = ''
-      cards()
+      refreshRank()
     } catch {
       if (request !== searchRequest) return
       el('results').textContent = 'تعذّر البحث. حاول مجددًا.'
@@ -87,7 +111,8 @@ function setupSearch() {
     cityIds = null
     matches = null
     for (const id of ['city', 'lang', 'sort']) el(id).value = ''
-    cards()
+    el('period').reset()
+    refreshRank()
   }
   cards()
 }

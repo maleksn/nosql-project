@@ -128,7 +128,10 @@ el('mine').onclick = () => {
   render()
   view(true)
 }
-el('home').onclick = () => view(false)
+el('home').onclick = () => {
+  view(false)
+  if (isRanked()) refreshRank()
+}
 el('list').onclick = (e) => {
   if (e.target.dataset.action)
     send({

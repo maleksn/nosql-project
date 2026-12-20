@@ -54,6 +54,20 @@ export async function analytics(year) {
     guideRatings,
   }
 }
+export async function visitsBetween(from, to) {
+  const valid = (d) =>
+    /^20\d\d-\d\d-\d\d$/.test(d) &&
+    Number.isFinite(Date.parse(d)) &&
+    new Date(d).toISOString().slice(0, 10) === d
+  if (!valid(from) || !valid(to) || from > to) return null
+  // Include the entire last UTC day, even for sub-second timestamps.
+  const end = new Date(Date.parse(to) + 86400000).toISOString()
+  const rows = await influx(
+    `SELECT SUM(count) AS total FROM visits WHERE time >= '${from}T00:00:00Z' AND time < '${end}' GROUP BY site`,
+  )
+  return rows.map((r) => [r.site, r.total]).sort((a, b) => b[1] - a[1])
+}
+
 export async function siteVisits(site) {
   return influx(
     "SELECT sum(count) AS visits FROM visits WHERE site='" + site + "'",

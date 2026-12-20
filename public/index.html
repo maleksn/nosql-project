@@ -64,9 +64,16 @@
               <option value="up">الأقل سعرًا</option>
               <option value="down">الأعلى سعرًا</option>
               <option value="popular">الأكثر زيارة</option>
+              <option value="period">الأكثر زيارة خلال فترة</option>
             </select>
           </div>
         </div>
+        <form id="period" hidden>
+          <label>من <input type="date" id="from" required min="2000-01-01" max="2099-12-31" value="2025-04-01" /></label>
+          <label>إلى <input type="date" id="to" required min="2000-01-01" max="2099-12-31" value="2025-04-30" /></label>
+          <button type="submit">عرض الزيارات</button>
+          <small>تواريخ إتمام الجولات بالتوقيت العالمي UTC</small>
+        </form>
         <p id="results" role="status"></p>
         <div id="cards"></div>
       </section>

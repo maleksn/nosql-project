@@ -49,6 +49,12 @@ The lab performs CRUD on temporary examples and runs one complex query per datab
 - [Initial dataset](db/init.mjs), [versioned upgrades](db/discovery.mjs), [booking lifecycle](db/mongo.mjs), [cross-store operations](db/actions.mjs), [schema inspection](db/schema.mjs)
 - [Vector encoder](encoder/encode.py) uses the quantized [Xenova multilingual MiniLM model](https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2) at the revision pinned in its Dockerfile. User queries stay inside the local stack.
 
+## Visit rankings
+
+- All time: GET /api/popular reads the Redis sorted set with ZREVRANGE. Each member is a site and its score counts completed tours. The browser preserves this order when filtering.
+- Date range: GET /api/visits-by-date?from=2025-04-01&to=2025-04-30 sums InfluxDB visits by site across both UTC dates and all days between them. Only sites with visits appear. The default example uses April 2025.
+- Both views use simulated platform activity, separate from the PCBS survey. A completed tour queues independent updates in MongoDB. The backend tries immediately and retries outstanding tasks every 15 seconds, so the two views can temporarily differ.
+
 ## Scope
 
 This prototype runs on localhost. Prices, bookings, guides and ratings are simulated. The monitor and provider controls are trusted local tools without staff authorization. Each new profile gets a unique ID, even when names match. A browser cookie and Redis session give access for 30 minutes from creation. Ending the session or letting it expire returns you to shared visitor V1. Records and bookings remain stored, but the interface cannot reopen a previous profile by name. On upgrade, migration v6 removes legacy credentials and their index without deleting profiles or bookings. Only the gateway publishes a host port. Do not expose this stack to the public internet or enter real personal data. Each site offers one representative tour and guesthouse. Attendance is simulated by the provider and the platform does not enforce capacity, payment or calendar availability. The cluster shares one physical host. Replication and traffic distribution cannot protect against failure of that host.

@@ -509,3 +509,13 @@ footer {
     font-size: 14px;
   }
 }
+
+#period:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-block: 18px;
+}
+#period label { display: flex; align-items: center; gap: 6px; }
+#period input { width: auto; min-width: 0; }

@@ -1,6 +1,6 @@
 import { sitesInCity, recommendations } from './db/neo4j.mjs'
-import { analytics } from './db/influx.mjs'
-import { semantic } from './db/redis.mjs'
+import { analytics, visitsBetween } from './db/influx.mjs'
+import { semantic, rankedSites } from './db/redis.mjs'
 import http from 'node:http'
 import { readFile } from 'node:fs/promises'
 import {
@@ -168,7 +168,14 @@ http
       if (path === '/health') result = { ready: true, instance }
       else if (path === '/api/monitor') result = await inspect()
       else if (path === '/api/scheme') result = await scheme()
-      else if (path === '/api/analytics') {
+      else if (path === '/api/popular') result = await rankedSites()
+      else if (path === '/api/visits-by-date') {
+        result = await visitsBetween(q.get('from'), q.get('to'))
+        if (!result) {
+          res.statusCode = 400
+          result = { error: 'Expected an ordered pair of UTC dates (YYYY-MM-DD)' }
+        }
+      } else if (path === '/api/analytics') {
         const year = q.get('year') || ''
         if (year && !/^20\d\d$/.test(year)) throw Error('Invalid year')
         result = await analytics(year)

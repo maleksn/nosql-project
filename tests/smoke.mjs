@@ -54,7 +54,22 @@ assert.equal(
   'S4',
 )
 assert.equal((await get('/api/search?q=old%20churches'))[0].id, 'S5')
-assert.ok((await get('/api/analytics?year=2025')).total >= 54)
+const annual = await get('/api/analytics?year=2025')
+assert.ok(annual.total >= 54)
+const popular = await get('/api/popular')
+assert.deepEqual(new Set(popular.map(([id]) => id)), new Set(home.sites.map((s) => s._id)))
+const between = (from, to) => '/api/visits-by-date?from=' + from + '&to=' + to
+const april = await get(between('2025-04-01', '2025-04-30'))
+for (const rows of [popular, april]) {
+  assert.ok(rows.length)
+  assert.ok(rows.every(([, n], i) => Number.isInteger(n) && (!i || n <= rows[i - 1][1])))
+}
+assert.equal(april.reduce((sum, [, n]) => sum + n, 0), new Map(annual.months).get('2025-04'))
+assert.deepEqual(await get(between('2025-04-01', '2025-04-01')), [['S4', 1]])
+assert.deepEqual(await get(between('2020-01-01', '2020-01-31')), [])
+for (const from of ['2025-02-29', '2025-04-02', 'bad']) {
+  assert.equal((await fetch(url + between(from, '2025-04-01'))).status, 400)
+}
 assert.ok(Array.isArray(await get('/api/recommendations')))
 const credits = await get('/credits.json')
 for (const s of home.sites) {
