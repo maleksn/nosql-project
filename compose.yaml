@@ -1,0 +1,95 @@
+name: palestine-heritage
+x-mongo: &mongo
+  image: mongo:7.0
+  command: mongod --replSet heritageRS --bind_ip_all --wiredTigerCacheSizeGB 0.3 --oplogSize 128
+  healthcheck:
+    test: ["CMD","mongosh","--quiet","--eval","db.adminCommand({ping:1})"]
+    interval: 20s
+    start_period: 30s
+    start_interval: 4s
+    timeout: 10s
+    retries: 12
+x-node: &node
+  image: palestine-heritage-app:latest
+  restart: on-failure:5
+  healthcheck:
+    test: ["CMD","node","-e","fetch('http://localhost:3080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    interval: 5s
+    timeout: 4s
+    retries: 40
+services:
+  mongo:
+    <<: *mongo
+    volumes: [mongo-data:/data/db]
+  mongo2:
+    <<: *mongo
+    volumes: [second-data:/data/db]
+  mongo3:
+    <<: *mongo
+    volumes: [third-data:/data/db]
+  setup:
+    image: mongo:7.0
+    depends_on:
+      mongo: {condition: service_healthy}
+      mongo2: {condition: service_healthy}
+      mongo3: {condition: service_healthy}
+    entrypoint: ["mongosh","--host","mongo","--quiet","--eval"]
+    command:
+      - |
+        try { rs.status() } catch(e) {
+          if (e.code !== 94) throw e
+          rs.initiate({_id:'heritageRS', members:[
+            {_id:0,host:'mongo:27017',priority:2},
+            {_id:1,host:'mongo2:27017'},
+            {_id:2,host:'mongo3:27017'}]})
+        }
+  graph:
+    image: neo4j:5.26-community
+    environment:
+      NEO4J_AUTH: none
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 128m
+    volumes: [graph-data:/data]
+  influx:
+    image: influxdb:1.8.10
+    volumes: [influx-data:/var/lib/influxdb]
+  redis:
+    image: redis:8.2-bookworm
+    command: redis-server --appendonly yes
+    volumes: [redis-data:/data]
+  encoder:
+    image: heritage-encoder:v1
+    build: ./encoder
+    pull_policy: never
+  app:
+    <<: *node
+    build: .
+    pull_policy: never
+    environment: {INSTANCE: app-1}
+    depends_on:
+      setup: {condition: service_completed_successfully}
+      redis: {condition: service_started}
+      graph: {condition: service_started}
+      influx: {condition: service_started}
+      encoder: {condition: service_started}
+  app2:
+    <<: *node
+    pull_policy: never
+    environment: {INSTANCE: app-2}
+    depends_on:
+      app: {condition: service_healthy}
+  gateway:
+    image: nginx:1.28-alpine
+    ports: ["127.0.0.1:${PORT:-3080}:80"]
+    volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on:
+      app: {condition: service_healthy}
+      app2: {condition: service_healthy}
+volumes:
+  mongo-data:
+  second-data:
+  third-data:
+  graph-data:
+  influx-data:
+  redis-data:
