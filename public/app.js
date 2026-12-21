@@ -16,6 +16,11 @@ const labels = {
   completed: 'مكتمل',
   cancelled: 'ملغي',
 }
+// Round only for display. The database keeps the original score.
+function stars(score) {
+  const n = Math.round(score)
+  return `<span class="stars" dir="ltr" role="img" aria-label="${n} من 5">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>`
+}
 // Get today's date in Palestine for the booking form.
 const day = () =>
   new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Hebron' })
@@ -71,7 +76,7 @@ function render() {
  ${b.bundleId ? `<p>جولة ومبيت · <bdi>#${b.bundleId.slice(0, 6)}</bdi></p>` : ''}
  ${b.price != null ? `<p>سعر ${service} · ${b.price} ₪</p>` : ''}
  ${['requested', 'confirmed'].includes(b.status) ? `<button class="light" data-action="cancelled">إلغاء ${service}</button>` : ''}
- ${b.status === 'completed' ? (b.rated ? 'شكرًا على تقييم ' + service : `<form><select name="rating" aria-label="تقييم ${service}">${[5, 4, 3, 2, 1].map((n) => '<option value="' + n + '">' + n + ' / 5</option>').join('')}</select><input required maxlength="240" name="comment" placeholder="كيف كانت ${service}؟"><button>أرسل تقييم ${service}</button></form>`) : ''}</article>`
+ ${b.status === 'completed' ? (b.rated ? 'شكرًا على تقييم ' + service : `<form><select name="rating" aria-label="تقييم ${service}">${[5, 4, 3, 2, 1].map((n) => '<option value="' + n + '">' + '★'.repeat(n) + ' (' + n + '/5)</option>').join('')}</select><input required maxlength="240" name="comment" placeholder="كيف كانت ${service}؟"><button>أرسل تقييم ${service}</button></form>`) : ''}</article>`
       })
       .join('') || '<p>لسه ما عندك حجوزات.</p>'
   for (const form of el('list').querySelectorAll('form')) {
@@ -106,23 +111,25 @@ async function openSite(id) {
     // Get details from all four databases.
     api('site?id=' + id),
     // Ask Neo4j for suggestions based on shared interests.
-    api('recommendations'),
+    api('recommendations').catch(() => []),
     fetch('/credits.json').then((r) => r.json()),
   ])
+  // Use the tour guide on the home card when graph details are missing.
+  if (!d.guides.length && s.guide) d.guides = [s.guide]
   const photo = credits[id]
   // Skip this site and show at most three other sites.
   const picks = suggested.filter(([k]) => k !== id).slice(0, 3)
   el('content').innerHTML =
     `<div class="detail"><div class="detail-photo"><img src="${s.photo}" alt="${s.name}"><div dir="ltr"><a href="${photo.source}" target="_blank" rel="noopener">${escapeText(photo.author)}</a> · <a href="${photo.terms}" target="_blank" rel="noopener">${photo.license}</a></div></div>
  <div class="detail-copy"><small>${s.city} · ${s.tag}</small><h2 id="place-title">${s.name}</h2><p>${d.info.description}</p><h3>شو تلاحظ في زيارتك؟</h3><p>${d.info.highlight}</p>
- <div class="facts"><strong>${s.tour.durationMinutes} دقيقة</strong><span>${d.visits} زيارة تجريبية</span></div>
+ <div class="facts"><strong>${s.tour.durationMinutes} دقيقة</strong>${d.visits === null ? '' : '<span>' + d.visits + ' زيارة تجريبية</span>'}</div>
  <p>المرشد · ${d.guides.map((g) => g.name + ' (' + g.languages.join(' / ') + ')').join('، ')}</p><p>الإقامة · ${s.house.name}، ${s.house.services.join('، ')} وغرفة لشخصين</p>
  <form><select aria-label="الخدمة" name="kind"><option value="tour">جولة مع ${s.guide.name} · ${s.tour.price} ₪</option><option value="stay">ليلة في ${s.house.name} · ${s.house.price} ₪</option><option value="bundle">جولة ومبيت · ${s.tour.price + s.house.price} ₪</option></select>
  <small id="bundleInfo" hidden>جولة مع ${s.guide.name} وليلة في ${s.house.name} بنفس التاريخ. رح يظهر حجز لكل خدمة، وبتقدر تلغيها أو تقيّمها بشكل منفصل.</small>
  <input type="date" name="date" aria-label="التاريخ" min="${day()}" value="${day()}" required><button>اطلب الحجز</button></form>
  ${d.nearby.length ? '<h3>في نفس المنطقة</h3>' + d.nearby.map((k) => '<button class="light" data-pick="' + k + '">' + byId(k).name + '</button>').join('') : ''}
  ${picks.length ? '<h3>زوار بيشاركوك اهتماماتك زاروا كمان</h3>' + picks.map(([k]) => '<button class="light" data-pick="' + k + '">' + byId(k).name + '</button>').join('') : ''}
- <h3>آراء الزوّار التجريبية</h3>${d.top.map((x) => '<p>' + (x.kind === 'stay' ? 'الإقامة' : 'الجولة') + ' ★ ' + x.rating + ' · ' + escapeText(x.comment) + '</p>').join('') || 'ما في تقييمات بعد.'}</div></div>`
+ <h3>آراء الزوّار التجريبية</h3>${d.top.map((x) => '<p>' + (x.kind === 'stay' ? 'الإقامة' : 'الجولة') + ' ' + stars(x.rating) + ' · ' + escapeText(x.comment) + '</p>').join('') || 'ما في تقييمات بعد.'}</div></div>`
   // Show the note about two bookings only when the visitor picks a bundle.
   el('content').querySelector('[name=kind]').onchange = (e) => {
     el('bundleInfo').hidden = e.target.value !== 'bundle'

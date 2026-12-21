@@ -108,13 +108,13 @@ export async function influx(q, trace = true) {
 }
 // 1. Write one line of time data to InfluxDB.
 // 2. Show the line on the monitor after the write succeeds.
-export async function point(line) {
+export async function point(line, trace = true) {
   // The time at the end of the line is in milliseconds.
   await request('http://influx:8086/write?db=heritage&precision=ms', {
     method: 'POST',
     body: line,
   })
-  record('InfluxDB', line)
+  if (trace) record('InfluxDB', line)
 }
 // 1. Run a Redis command with its values.
 // 2. Log the command and return the Redis reply.

@@ -8,7 +8,7 @@ The four modules share a common prototype. Running the full platform requires al
 
 | Area | Main files | Responsibilities |
 | --- | --- | --- |
-| MongoDB | db/mongo.mjs, db/init.mjs, db/users.mjs, public/app.js | Transactions, profiles and booking state |
+| MongoDB | db/mongo.mjs, db/init.mjs, db/users.mjs, db/survey.mjs, db/samples.mjs, public/app.js | Transactions, profiles and booking state |
 | Redis | db/redis.mjs, encoder/, public/monitor.js | Ranking, vectors and the command log |
 | InfluxDB | db/influx.mjs, public/views.js, db/schema.mjs | Time windows, events and reports |
 | Neo4j and integration | db/neo4j.mjs, db/actions.mjs, db/discovery.mjs, server.mjs | Traversals, shared seed, synchronization and deployment |
@@ -55,6 +55,14 @@ The lab performs CRUD on temporary examples and runs one complex query per datab
 - Date range: GET /api/visits-by-date?from=2025-04-01&to=2025-04-30 sums InfluxDB visits by site across both UTC dates and all days between them. Only sites with visits appear. The default example uses April 2025.
 - Both views use simulated platform activity, separate from the PCBS survey. A completed tour queues independent updates in MongoDB. The backend tries immediately and retries outstanding tasks every 15 seconds, so the two views can temporarily differ.
 
+## Official survey and sample data
+
+- GET /api/official-statistics reads one PCBS 2025 document from MongoDB (official_statistics). Tables 3 and 4 cover trip duration and destination. Tables 7 and 8 cover reported service availability and satisfaction. These are household percentages. They do not describe individual visitors, hotels or guides.
+- The v7 migration keeps the original 3 sample visitors, 54 completed tours and 54 reviews. It adds 497 visitors, 4,946 bookings and 2,946 reviews. A clean setup has 500 test visitors, 5,000 completed bookings (4,000 tours and 1,000 stays) and 3,000 reviews. User activity adds to these totals.
+- The generator uses a fixed random seed. Dates span all twelve months of 2025 by completion time. April and July are deliberately busy. A booking can be made before the year starts. Only finished tours add visits to Redis, InfluxDB and Neo4j.
+- For new tour reviews we draw sample scores from the table 8 guide responses, mapping very good to 5 through very poor to 1 and excluding unknown answers. Stay scores and all review text are synthetic. No survey participant is linked to a profile.
+- Startup runs the import once. Fixed IDs, visit links and point timestamps allow an interrupted import to run again. No volume reset is needed.
+
 ## Scope
 
 This prototype runs on localhost. Prices, bookings, guides and ratings are simulated. The monitor and provider controls are trusted local tools without staff authorization. Each new profile gets a unique ID, even when names match. A browser cookie and Redis session give access for 30 minutes from creation. Ending the session or letting it expire returns you to shared visitor V1. Records and bookings remain stored, but the interface cannot reopen a previous profile by name. On upgrade, migration v6 removes legacy credentials and their index without deleting profiles or bookings. Only the gateway publishes a host port. Do not expose this stack to the public internet or enter real personal data. Each site offers one representative tour and guesthouse. Attendance is simulated by the provider and the platform does not enforce capacity, payment or calendar availability. The cluster shares one physical host. Replication and traffic distribution cannot protect against failure of that host.
@@ -62,6 +70,7 @@ This prototype runs on localhost. Prices, bookings, guides and ratings are simul
 ## References
 
 - [Palestinian Central Bureau of Statistics, Domestic and Outbound Tourism Survey in the West Bank, 2025, Tables 3 and 4](https://www.pcbs.gov.ps/media/wqjf14lo/book2757.pdf#page=33). The official panel transcribes the distribution of West Bank households that made domestic trips by duration and main destination governorate. Percentages are rounded. They are not counts of visitors to individual monuments. They are displayed independently from the simulated InfluxDB reports.
+- [PCBS 2025, Tables 7 and 8](https://www.pcbs.gov.ps/media/wqjf14lo/book2757.pdf#page=35). Service availability and satisfaction for seven types of service.
 - [Vazirmatn](https://github.com/rastikerdar/vazirmatn), Arabic webfont distributed under the [SIL Open Font License 1.1](public/FONT-LICENSE.txt).
 - [Multilingual MiniLM](https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2), the local model for semantic ranking.
 

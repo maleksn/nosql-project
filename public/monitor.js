@@ -127,7 +127,7 @@ el('base').onchange = el('operation').onchange = () => {
 el('grid').innerHTML = names
   .map(
     (n, i) =>
-      `<article class="db d${i}"><div class="summary"><h2>${n}</h2><span id="change${i}"></span><button id="n${i}" disabled>…</button></div><div id="q${i}" class="recent"></div></article>`,
+      `<article class="db d${i}"><div class="summary"><h2>${n}</h2><b class="health" id="health${i}">…</b><span id="change${i}"></span><button id="n${i}" disabled>…</button></div><div id="q${i}" class="recent"></div></article>`,
   )
   .join('')
 let recent = {}
@@ -168,8 +168,13 @@ el('limit').onchange = () => names.forEach((name, i) => showRecent(name, i))
 // 3. Put recent changes first and show the record count.
 function draw(name, i, data) {
   showRecent(name, i, true)
+  // Only a successful read from this database earns a LIVE label.
+  const badge = el('health' + i)
+  badge.textContent = data.error ? 'FAILURE' : 'LIVE'
+  badge.className = 'health ' + (data.error ? 'down' : 'up')
   if (data.error) {
-    el('n' + i).textContent = 'Offline · last snapshot'
+    el('change' + i).textContent = ''
+    el('n' + i).textContent = before[name] ? 'Last snapshot ↗' : 'No snapshot'
     return
   }
   const prev = before[name],
@@ -213,6 +218,48 @@ function draw(name, i, data) {
   status.className = first?.change ? 'flash' : ''
   before[name] = curr
 }
+// 1. Track completed tours that still have a visit job in MongoDB.
+// 2. Check the booking ID on the real Neo4j link after the job is gone.
+// 3. Keep the last confirmed link on screen so it is easy to explain.
+const tracked = new Map()
+let verified = null
+function showSync({ MongoDB: mongo, Neo4j: graph }) {
+  const panel = el('sync')
+  if (mongo.error) {
+    panel.hidden = false
+    panel.className = 'waiting'
+    panel.textContent = 'تعذّر قراءة مهام المزامنة من MongoDB'
+    return
+  }
+  const tours = mongo.bookings.filter((b) => b.kind === 'tour' && b.status === 'completed')
+  const pending = tours.filter((b) => b.pending?.includes('visit'))
+  for (const b of pending) tracked.set(b._id, b)
+  // A green connection alone does not prove that a write worked.
+  if (!graph.error && tracked.size) {
+    const links = new Map(graph.relationships.filter((r) => r.rel === 'VISITED').map((r) => [r.id, r]))
+    for (const b of tours) {
+      if (!tracked.has(b._id) || b.pending?.includes('visit')) continue
+      const link = links.get(b._id)
+      if (link?.from !== 'Visitor ' + b.visitor || link.to !== 'Site ' + b.site) continue
+      verified = b
+      tracked.delete(b._id)
+    }
+  }
+  const b = pending[0] || tracked.values().next().value || verified
+  panel.hidden = !b || (!tracked.size && graph.error)
+  if (panel.hidden) return
+  const waiting = tracked.size > 0
+  const label = pending.length
+    ? 'بانتظار المزامنة · ' + pending.length + ' · إعادة المحاولة كل 15 ثانية'
+    : waiting ? 'جارٍ التحقق من العلاقة' : 'تمّت المزامنة · آخر علاقة تحقّقنا منها'
+  const proof = pending.length ? 'MongoDB · pending: ' + JSON.stringify(b.pending) : waiting
+    ? 'Neo4j · VISITED ?' : 'Neo4j · VISITED ✓'
+  panel.className = waiting ? 'waiting' : 'verified'
+  const evidence = proof + ' · ' + b.visitor.slice(0, 8) + ' → ' + b.site + ' · #' + b._id.slice(0, 6)
+  const html = esc(label) + ' &nbsp; | &nbsp; <bdi dir="ltr">' + esc(evidence) + '</bdi>'
+  if (panel.innerHTML !== html) panel.innerHTML = html
+  panel.title = b._id
+}
 // 1. Ask the server for the latest data from all four databases.
 // 2. Update the lists, server roles and provider actions.
 async function refresh() {
@@ -223,7 +270,12 @@ async function refresh() {
       await fetch('/api/monitor')
     ).json()
     if (paused) return
-    recent = byBase
+    // Logs live in Redis. Keep the last copy if Redis stops.
+    if (byBase) recent = byBase
+    el('historyNote').textContent = log
+      ? 'آخر ٨٠ أمرًا عبر نسختَي التطبيق. قراءة المراقبة نفسها ما بتظهر هون.'
+      : 'سجل الأوامر غير متاح حاليًا. المعروض آخر قراءة محفوظة.'
+    showSync(state)
     names.forEach((n, i) => draw(n, i, state[n]))
     // Show provider actions only for bookings that can move to the next step.
     const waiting = (state.MongoDB.bookings || []).filter((b) =>
@@ -232,8 +284,8 @@ async function refresh() {
     el('cluster').textContent =
       instance +
       '   /   ' +
-      nodes.map((n) => n.name.split(':')[0] + ' ' + n.state).join('   ·   ')
-    const html = waiting
+      (nodes.map((n) => n.name.split(':')[0] + ' ' + n.state).join('   ·   ') || 'MongoDB status unavailable')
+    const html = state.MongoDB.error ? 'تعذّر تحميل الحجوزات' : waiting
       .map(
         (b) =>
           `<button data-id="${esc(b._id)}" data-action="${b.status === 'requested' ? 'confirmed' : 'completed'}">${b.status === 'requested' ? 'تأكيد' : 'تسجيل الحضور وإتمام'} ${b.kind === 'tour' ? 'الجولة' : 'الإقامة'} · ${b.site} · ${b.date} · ${b._id.slice(0, 6)}${b.bundleId ? ' · جولة ومبيت #' + esc(b.bundleId.slice(0, 6)) : ''}</button>`,
@@ -245,7 +297,7 @@ async function refresh() {
         (html || ' · ما في حجوزات بانتظار الإجراء')
       op = html
     }
-    if (last !== JSON.stringify(log)) {
+    if (log && last !== JSON.stringify(log)) {
       last = JSON.stringify(log)
 
       entries = log
@@ -254,6 +306,11 @@ async function refresh() {
     el('live').textContent =
       '● آخر قراءة ' + new Date().toLocaleTimeString('ar')
   } catch {
+    // A lost server connection gives no current database reading.
+    if (!paused) document.querySelectorAll('.health').forEach((badge) => {
+      badge.className = 'health'
+      badge.textContent = '…'
+    })
     if (!paused) el('live').textContent = 'تعذّرت القراءة، جارٍ إعادة المحاولة'
   } finally {
     setTimeout(refresh, 1300)

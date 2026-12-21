@@ -42,6 +42,7 @@ export async function init() {
     'bookings',
     'reviews',
     'migrations',
+    'official_statistics',
   ]) {
     if (!existing.includes(c)) {
       // Create only the collection that is missing.

@@ -49,11 +49,11 @@ export async function analytics(year) {
   )
   // Combine all tour scores for each site.
   const siteRatings = await influx(
-    'SELECT MEAN(score) AS avg FROM ratings' + tourFilter + ' GROUP BY site',
+    'SELECT MEAN(score) AS avg, COUNT(score) AS votes FROM ratings' + tourFilter + ' GROUP BY site',
   )
   // Combine scores for each guide across sites.
   const guideRatings = await influx(
-    'SELECT MEAN(score) AS avg FROM ratings' + tourFilter + ' GROUP BY guide',
+    'SELECT MEAN(score) AS avg, COUNT(score) AS votes FROM ratings' + tourFilter + ' GROUP BY guide',
   )
   return {
     counts: sorted(counts),

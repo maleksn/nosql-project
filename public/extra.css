@@ -519,3 +519,35 @@ footer {
 }
 #period label { display: flex; align-items: center; gap: 6px; }
 #period input { width: auto; min-width: 0; }
+
+.summary .health {
+  border-radius: 5px;
+  padding: 5px 9px;
+  font: 700 13px Arial, sans-serif;
+  letter-spacing: .04em;
+}
+.health.up, #sync.verified { background: #dcf7e8; color: #075d39; }
+.health.down { background: #fee2e2; color: #a01420; }
+.db:has(.health.down) { border-top-color: #c71e32; }
+#sync {
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+#sync.waiting { color: #754208; background: #fff0c7; }
+
+.stars { color: #925606; font: 18px Arial, sans-serif; white-space: nowrap; }
+.rating-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid #e4e8e1;
+}
+.rating-row small { font-size: 13px; white-space: nowrap; }
+@media (max-width: 420px) {
+  .rating-row .stars { font-size: 15px; }
+}

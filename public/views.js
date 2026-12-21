@@ -161,30 +161,56 @@ function bars(title, rows, label = (k) => k) {
     '</article>'
   )
 }
-// 1. Load the 2025 survey figures written below.
-// 2. Show household percentages by area, separate from test visits.
-function official() {
-  // PCBS, Domestic and Outbound Tourism Survey 2025, tables 3 and 4.
-  const destinations = [
-    ['نابلس', 21.3],
-    ['بيت لحم', 17.8],
-    ['رام الله والبيرة', 16.5],
-    ['أريحا والأغوار', 16.1],
-    ['قلقيلية', 15.3],
-    ['الخليل', 9.4],
-    ['طوباس والأغوار الشمالية', 1.2],
-    ['القدس', 0.7],
-    ['طولكرم', 0.7],
-    ['سلفيت', 0.4],
-    ['جنين', 0.4],
-  ]
-  section(`<h1>السياحة في الضفة الغربية</h1><nav><button class="active">المسح الرسمي ٢٠٢٥</button><button id="sim">نشاط المنصة التجريبي</button></nav>
-  <p>من بين أسر الضفة الغربية التي نفّذت رحلات محلية في ٢٠٢٥، كيف توزّعت الوجهات الرئيسية حسب المحافظة؟</p>
-  <div class="survey"><article><h2>الوجهة الرئيسية للرحلة</h2>${destinations.map(([city, value]) => '<div class="bar"><span>' + city + '</span><meter min="0" max="25" value="' + value + '"></meter><b dir="ltr">' + value + '%</b></div>').join('')}</article>
-  <article><small>مدة الإقامة</small><h2>٦٢٫٣٪ من الأسر قضت أكثر من يوم</h2><p>شملت رحلات هذه الأسر مبيتًا، مقابل ٣٧٫٧٪ اقتصرت رحلاتها على يوم واحد دون مبيت.</p>
-  <hr><h3>عن الأرقام</h3><p>النسب تخصّ الأسر حسب وجهة الرحلة، ولا تقيس عدد زوار معلم بعينه. قد يختلف المجموع قليلًا عن ١٠٠٪ بسبب التقريب.</p><a class="source" href="https://www.pcbs.gov.ps/media/wqjf14lo/book2757.pdf#page=33" target="_blank" rel="noopener">الجهاز المركزي للإحصاء الفلسطيني · مسح السياحة المحلية والخارجية ٢٠٢٥، الجدولان ٣ و٤ ↗</a></article></div>`)
+// Show one percentage as a bar. The official figures use a scale from 0 to 100.
+function surveyBar(label, value, max = 100) {
+  return `<div class="bar"><span>${escapeText(label)}</span><meter min="0" max="${max}" value="${value}"></meter><b dir="ltr">${value}%</b></div>`
+}
+// Show the six published answers for the selected service, including unknown answers.
+function showSatisfaction(service) {
+  el('satisfaction').innerHTML = [
+    ['جيد جدًا', service.veryGood], ['جيد', service.good], ['مقبول', service.fair],
+    ['سيئ', service.poor], ['سيئ جدًا', service.veryPoor], ['لا أعرف', service.unknown],
+  ].map(([label, value]) => surveyBar(label, value)).join('')
+}
+// 1. Read the PCBS survey from MongoDB through the API.
+// 2. Keep household percentages separate from test visits and star ratings.
+async function official() {
+  const { destinations, duration, services, year, source } = await api('official-statistics')
+  section(`<h1>السياحة في الضفة الغربية</h1><nav><button class="active">المسح الرسمي ${year}</button><button id="sim">نشاط المنصة التجريبي</button></nav>
+  <p>نتائج مسح الأسر في الضفة الغربية التي نفّذت رحلات محلية عام ${year}. قد يختلف مجموع النسب قليلًا عن ١٠٠٪ بسبب التقريب.</p>
+  <div class="survey">
+    <article><h2>الرضا عن الخدمات المتوفرة</h2>
+      <label>نوع الخدمة <select id="serviceSurvey">${services.map((s, i) => `<option value="${i}">${escapeText(s.name)}</option>`).join('')}</select></label>
+      <div id="satisfaction" aria-live="polite"></div>
+      <p>النسب تخصّ نوع الخدمة بشكل عام، ولا تقيّم مرشدًا أو مكانًا بعينه.</p>
+      <a class="source" href="${escapeText(source)}#page=35" target="_blank" rel="noopener">الجهاز المركزي للإحصاء الفلسطيني · الجدول ٨ ↗</a>
+    </article>
+    <article><h2>توفّر الخدمات في الأماكن المزارة</h2>
+      <p>نسبة الأسر التي أفادت بتوفّر كل خدمة</p>
+      ${[...services].sort((a,b) => b.available - a.available).map((s) => surveyBar(s.name, s.available)).join('')}
+      <a class="source" href="${escapeText(source)}#page=35" target="_blank" rel="noopener">الجدول ٧ ↗</a>
+    </article>
+    <article><h2>الوجهة الرئيسية للرحلة</h2>
+      ${destinations.map(([city, value]) => surveyBar(city, value, 25)).join('')}
+      <a class="source" href="${escapeText(source)}#page=33" target="_blank" rel="noopener">الجدول ٤ ↗</a>
+    </article>
+    <article><h2>مدة الإقامة</h2>
+      ${surveyBar('مع مبيت', duration.overnight)}${surveyBar('يوم دون مبيت', duration.sameDay)}
+      <hr><p>الوجهة الرئيسية محسوبة حسب المحافظة. عدد الزيارات لكل معلم متاح ضمن نشاط المنصة التجريبي فقط.</p>
+      <a class="source" href="${escapeText(source)}#page=33" target="_blank" rel="noopener">الجدول ٣ ↗</a>
+    </article>
+  </div>`)
+  showSatisfaction(services[0])
+  // Change the service without another database read.
+  el('serviceSurvey').onchange = (e) => showSatisfaction(services[Number(e.target.value)])
   // Open the report for activity on this platform.
   el('sim').onclick = () => reports().catch(error)
+}
+// Sort by the full average. Show whole stars and the number of tour reviews.
+function ratingRows(rows, name) {
+  return [...rows].sort((a, b) => b.avg - a.avg || b.votes - a.votes)
+    .map((r) => `<div class="rating-row"><span>${escapeText(name(r))}</span>${stars(r.avg)}<small>${r.votes} تقييم</small></div>`)
+    .join('') || 'لا يوجد تقييمات'
 }
 // 1. Ask InfluxDB for the selected year or all years.
 // 2. Group the months into seasons and show visits and ratings.
@@ -212,6 +238,7 @@ async function reports(year = '') {
   )
   section(`<h1>نشاط المنصة</h1><nav><button id="official">المسح الرسمي ٢٠٢٥</button><button class="active">نشاط المنصة التجريبي</button></nav><select id="year" aria-label="السنة"><option value="">كل السنوات</option>${years.map((y) => '<option>' + y + '</option>').join('')}</select>
  <p>بيانات تجريبية · التوقيت العالمي UTC · ${a.total} زيارة · متوسط المدة من الحجز للزيارة ${a.total ? a.lead.toFixed(2) + ' يوم' : '—'}</p>
+ <p>ترتيب المواقع ومواسم الذروة محسوبان من جولات المنصة التجريبية. المسح الرسمي يعرض نسبًا حسب المحافظة.</p>
  <div class="report">${
    a.total
      ? bars('المواقع الأكثر زيارة', a.counts, (k) => byId(k)?.name) +
@@ -224,14 +251,14 @@ async function reports(year = '') {
        bars('أكثر التواريخ ازدحامًا', a.days)
      : '<p>ما في زيارات بهالفترة.</p>'
  }
- <article><h2>تقييم المواقع من ٥</h2>${a.siteRatings.map((r) => '<p>' + byId(r.site).name + ' ★ ' + r.avg.toFixed(2) + '</p>').join('') || 'لا يوجد تقييمات'}</article>
- <article><h2>تقييم المرشدين من ٥</h2>${a.guideRatings.map((r) => '<p>' + sites.find((s) => s.guide._id === r.guide).guide.name + ' ★ ' + r.avg.toFixed(2) + '</p>').join('') || 'لا يوجد تقييمات'}</article></div>`)
-  el('official').onclick = official
+ <article><h2>تقييم المواقع</h2><p>متوسط تقييم الجولات لأقرب نجمة</p>${ratingRows(a.siteRatings, (r) => byId(r.site).name)}</article>
+ <article><h2>تقييم المرشدين</h2><p>متوسط تقييم الجولات لأقرب نجمة</p>${ratingRows(a.guideRatings, (r) => sites.find((s) => s.guide._id === r.guide).guide.name)}</article></div>`)
+  el('official').onclick = () => official().catch(error)
   el('year').value = year
   // Load the report again for the new year.
   el('year').onchange = (e) => reports(e.target.value).catch(error)
 }
-el('stats').onclick = official
+el('stats').onclick = () => official().catch(error)
 // 1. Show a new profile form or the current visitor's details.
 // 2. Handle saving the form and ending a session.
 function profilePage() {

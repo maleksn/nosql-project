@@ -1,3 +1,5 @@
+import { seedSurvey } from './survey.mjs'
+import { expandSamples } from './samples.mjs'
 import { profileGraph } from './neo4j.mjs'
 import { indexSites } from './redis.mjs'
 import { db, graph, influx, redis, point } from './connect.mjs'
@@ -467,6 +469,9 @@ export async function upgrade() {
       .collection('migrations')
       .insertOne({ _id: 'v5', applied: new Date() })
   }
+  // Store the survey separately and load the larger test set before ranking sites.
+  await seedSurvey()
+  await expandSamples(interests)
   // Build search vectors and count completed tours for each site.
   await indexSites()
 }

@@ -53,9 +53,11 @@ export async function detail(site) {
     await cache('SET', 'site:' + site, info, 'EX', '600')
   }
   // Follow NEAR and COVERS links in Neo4j.
-  const { nearby, coverage } = await siteGraph(site)
+  // A tour can still be booked when the graph is offline.
+  const links = await siteGraph(site).catch(() => null)
+  const { nearby, coverage } = links || { nearby: [], coverage: [] }
   // Add up visits for this site in InfluxDB.
-  const stats = await siteVisits(site)
+  const stats = await siteVisits(site).catch(() => null)
   // Find reviews for this site. Higher ratings come first.
   const top = await reviews
     .find({ site })
@@ -77,7 +79,7 @@ export async function detail(site) {
       .toArray(),
     info: JSON.parse(info),
     nearby: nearby.flat(),
-    visits: stats[0]?.visits || 0,
+    visits: stats ? (stats[0]?.visits || 0) : null,
     top,
   }
 }

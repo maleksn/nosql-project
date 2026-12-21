@@ -1,3 +1,4 @@
+import { officialSurvey } from './db/survey.mjs'
 import { sitesInCity, recommendations } from './db/neo4j.mjs'
 import { analytics, visitsBetween } from './db/influx.mjs'
 import { semantic, rankedSites } from './db/redis.mjs'
@@ -52,6 +53,7 @@ async function inspect() {
               'guides',
               'cities',
               'guesthouses',
+              'official_statistics',
             ].map(async (c) => [
               c,
               // Get all documents in this collection. Hide old login fields and show new records first.
@@ -136,8 +138,12 @@ async function inspect() {
       }
     }),
   )
-  // Add command history from Redis and member status from MongoDB.
-  return { state, ...(await history()), nodes: await cluster(), instance }
+  // A missing log or replica report must not hide the other database checks.
+  const [commands, nodes] = await Promise.all([
+    state.Redis.error ? null : history().catch(() => null),
+    state.MongoDB.error ? [] : cluster().catch(() => []),
+  ])
+  return { state, ...commands, nodes, instance }
 }
 const files = {
   '/credits.json': 'credits.json',
@@ -198,6 +204,7 @@ http
       // Read the structure of the four databases for the schema page.
       else if (path === '/api/scheme') result = await scheme()
       // Use the Redis sorted set for all dates.
+      else if (path === '/api/official-statistics') result = await officialSurvey()
       else if (path === '/api/popular') result = await rankedSites()
       else if (path === '/api/visits-by-date') {
         // Use InfluxDB when the visitor chooses a start and end date.
